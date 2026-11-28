@@ -1,0 +1,2808 @@
+<meta charset="utf-8">
+<title>STIG Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/*
+  Design plan: A disciplined, high-density dashboard for security compliance.
+  Layout: A fixed top bar with global actions, a collapsible filter rail, and a responsive card grid for findings.
+  Color: Slate neutrals with a disciplined semantic palette — green for compliant, amber for open findings, red for critical.
+  Type: Source Sans Pro for clean, readable UI text and data; JetBrains Mono for rule IDs and technical fields.
+*/
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&display=swap');
+
+:root {
+  --bg: #f1f5f9;
+  --fg: #0f172a;
+  --fg-muted: #475569;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --border: #cbd5e1;
+  --border-subtle: #e2e8f0;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --compliant: #16a34a;
+  --compliant-bg: #dcfce7;
+  --noncompliant: #dc2626;
+  --noncompliant-bg: #fee2e2;
+  --notchecked: #d97706;
+  --notchecked-bg: #fef3c7;
+  --notapplicable: #64748b;
+  --notapplicable-bg: #f1f5f9;
+  --error: #dc2626;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --radius: 6px;
+  --radius-lg: 8px;
+  --header-height: 56px;
+  --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f172a;
+    --fg: #f1f5f9;
+    --fg-muted: #94a3b8;
+    --surface: #1e293b;
+    --surface-raised: #334155;
+    --border: #475569;
+    --border-subtle: #334155;
+    --accent: #60a5fa;
+    --accent-hover: #93c5fd;
+    --compliant: #4ade80;
+    --compliant-bg: #14532d;
+    --noncompliant: #f87171;
+    --noncompliant-bg: #7f1d1d;
+    --notchecked: #fbbf24;
+    --notchecked-bg: #78350f;
+    --notapplicable: #94a3b8;
+    --notapplicable-bg: #1e293b;
+    --error: #f87171;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f172a;
+  --fg: #f1f5f9;
+  --fg-muted: #94a3b8;
+  --surface: #1e293b;
+  --surface-raised: #334155;
+  --border: #475569;
+  --border-subtle: #334155;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --compliant: #4ade80;
+  --compliant-bg: #14532d;
+  --noncompliant: #f87171;
+  --noncompliant-bg: #7f1d1d;
+  --notchecked: #fbbf24;
+  --notchecked-bg: #78350f;
+  --notapplicable: #94a3b8;
+  --notapplicable-bg: #1e293b;
+  --error: #f87171;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Top safe-area band */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: var(--surface);
+}
+
+/* Header */
+.header {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 9;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  height: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  margin: 0 calc(0px - max(16px, env(safe-area-inset-left, 0px))) 0 calc(0px - max(16px, env(safe-area-inset-right, 0px)));
+  padding-left: max(20px, calc(20px + env(safe-area-inset-left, 0px) - max(16px, env(safe-area-inset-left, 0px))));
+  padding-right: max(20px, calc(20px + env(safe-area-inset-right, 0px) - max(16px, env(safe-area-inset-right, 0px))));
+}
+
+.header-title {
+  font-weight: 700;
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-title .shield {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+
+.header-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.user-badge {
+  background: var(--accent);
+  color: white;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.user-badge.admin { background: var(--compliant); }
+.user-badge.user { background: var(--notchecked); }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: white;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+
+.btn-secondary {
+  background: var(--surface-raised);
+  color: var(--fg);
+  border-color: var(--border);
+}
+.btn-secondary:hover { background: var(--border-subtle); }
+
+.btn-sm { padding: 6px 12px; font-size: 0.8125rem; }
+
+.btn-danger {
+  background: var(--noncompliant-bg);
+  color: var(--noncompliant);
+  border-color: var(--noncompliant);
+}
+.btn-danger:hover { opacity: 0.85; }
+
+/* Main content */
+.main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 0;
+}
+
+/* Stats bar */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease;
+}
+.stat-card:hover { transform: translateY(-1px); }
+.stat-card.clickable { cursor: pointer; }
+.stat-card.clickable:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.stat-card.clickable.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+
+.stat-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fg-muted);
+  margin-bottom: 6px;
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card.compliant .stat-value { color: var(--compliant); }
+.stat-card.noncompliant .stat-value { color: var(--noncompliant); }
+.stat-card.notchecked .stat-value { color: var(--notchecked); }
+.stat-card.notapplicable .stat-value { color: var(--notapplicable); }
+.stat-card.outofdate .stat-value { color: var(--noncompliant); }
+.stat-card.approaching .stat-value { color: var(--notchecked); }
+
+/* Filters */
+.filter-bar {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  flex: 1;
+}
+
+.filter-group label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--fg-muted);
+}
+
+.filter-group input,
+.filter-group select {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.filter-group input:focus,
+.filter-group select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+/* Findings grid */
+.findings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 480px) {
+  .findings-grid { grid-template-columns: 1fr; }
+}
+
+.finding-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 0;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  overflow: hidden;
+}
+
+.finding-card:hover {
+  box-shadow: var(--shadow);
+  border-color: var(--border);
+  transform: translateY(-1px);
+}
+
+.finding-card:active { transform: translateY(0); }
+
+/* Age-based card shading */
+.finding-card.age-warning { background: color-mix(in srgb, #eab308 8%, var(--surface)); border-color: color-mix(in srgb, #eab308 30%, var(--border-subtle)); }
+.finding-card.age-danger { background: color-mix(in srgb, #dc2626 8%, var(--surface)); border-color: color-mix(in srgb, #dc2626 30%, var(--border-subtle)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .finding-card.age-warning { background: color-mix(in srgb, #eab308 12%, var(--surface)); }
+  :root:not([data-theme="light"]) .finding-card.age-danger { background: color-mix(in srgb, #dc2626 12%, var(--surface)); }
+}
+:root[data-theme="dark"] .finding-card.age-warning { background: color-mix(in srgb, #eab308 12%, var(--surface)); }
+:root[data-theme="dark"] .finding-card.age-danger { background: color-mix(in srgb, #dc2626 12%, var(--surface)); }
+
+.finding-header {
+  padding: 14px 16px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.finding-id {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.status-badge.compliant {
+  background: var(--compliant-bg);
+  color: var(--compliant);
+}
+.status-badge.noncompliant {
+  background: var(--noncompliant-bg);
+  color: var(--noncompliant);
+}
+.status-badge.notchecked {
+  background: var(--notchecked-bg);
+  color: var(--notchecked);
+}
+.status-badge.notapplicable {
+  background: var(--notapplicable-bg);
+  color: var(--notapplicable);
+}
+
+.finding-title {
+  padding: 0 16px 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.finding-meta {
+  padding: 0 16px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+}
+
+.finding-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.finding-meta .meta-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.6;
+}
+
+/* Empty state */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--fg-muted);
+}
+
+.empty-state svg {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  opacity: 0.4;
+}
+
+.empty-state h3 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  color: var(--fg);
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.modal-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 800px;
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform: translateY(10px);
+  transition: transform 0.2s ease;
+}
+
+.modal-overlay.active .modal {
+  transform: translateY(0);
+}
+
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.modal-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal-close:hover { background: var(--border-subtle); color: var(--fg); }
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.modal-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Form */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.form-group.full-width {
+  grid-column: 1 / -1;
+}
+
+.form-group label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.form-group label .required {
+  color: var(--noncompliant);
+  margin-left: 2px;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  min-width: 0;
+}
+
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.form-group textarea {
+  resize: vertical;
+  min-height: 80px;
+  line-height: 1.5;
+}
+
+.form-group input[type="file"] {
+  padding: 8px;
+  cursor: pointer;
+}
+
+.file-help {
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+
+/* Detail view */
+.detail-section {
+  margin-bottom: 24px;
+}
+
+.detail-section:last-child { margin-bottom: 0; }
+
+.detail-section h4 {
+  margin: 0 0 10px;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted);
+  font-weight: 700;
+}
+
+.detail-row {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.detail-row:last-child { border-bottom: none; }
+
+.detail-label {
+  min-width: 140px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+  flex-shrink: 0;
+}
+
+.detail-value {
+  font-size: 0.9375rem;
+  word-break: break-word;
+}
+
+.detail-value pre {
+  background: var(--bg);
+  padding: 12px;
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.justification-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.justification-box.empty {
+  color: var(--fg-muted);
+  font-style: italic;
+  border-style: dashed;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 20px;
+}
+
+.tab {
+  padding: 10px 16px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all 0.15s ease;
+}
+
+.tab:hover { color: var(--fg); }
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Toast */
+.toast-container {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  right: 20px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px 16px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.875rem;
+  animation: toastIn 0.3s ease;
+  max-width: 400px;
+}
+
+.toast.success { border-left: 3px solid var(--compliant); }
+.toast.error { border-left: 3px solid var(--noncompliant); }
+
+@keyframes toastIn {
+  from { transform: translateX(20px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Utility */
+.hidden { display: none !important; }
+.muted { color: var(--fg-muted); }
+.text-center { text-align: center; }
+.mb-0 { margin-bottom: 0 !important; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--fg-muted); }
+</style>
+
+<div id="startupError" style="display:none;background:#fee2e2;color:#991b1b;padding:20px;margin:20px;border:2px solid #dc2626;border-radius:8px;font-family:system-ui,sans-serif;">
+  <strong>Startup Error:</strong>
+  <pre id="startupErrorText" style="white-space:pre-wrap;margin-top:10px;font-size:0.875rem;"></pre>
+</div>
+
+<div class="header">
+  <div class="header-title">
+    <svg class="shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+    </svg>
+    STIG Tracker
+  </div>
+  <div class="header-actions">
+    <div id="headerUserInfo" style="display:none;align-items:center;gap:10px;font-size:0.875rem;color:var(--fg-muted);"
+    >
+      <span id="headerUserName"
+      ></span>
+      <span id="headerUserBadge" class="status-badge" style="font-size:0.625rem;padding:2px 8px;"
+      ></span>
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="app.exportAudit()" title="Download all data as JSON for external auditors">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export Audit
+    </button>
+    <button class="btn btn-secondary btn-sm" id="importBtn" onclick="app.showImportModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      Import SCAP
+    </button>
+    <button class="btn btn-primary btn-sm" onclick="app.showManualModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Add STIG
+    </button>
+    <button class="btn btn-secondary btn-sm" id="adminBtn" style="display:none;" onclick="app.showUserModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Users
+    </button>
+    <button class="btn btn-secondary btn-sm" id="auditBtn" style="display:none;" onclick="app.showAuditModal()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+      Audit Log
+    </button>
+    <button class="btn btn-secondary btn-sm" id="logoutBtn" style="display:none;" onclick="app.logout()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Logout
+    </button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="stats-bar" id="statsBar"></div>
+
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>System / App</label>
+      <select id="filterSystem" onchange="app.applyFilters()">
+        <option value="">All Systems</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Status</label>
+      <select id="filterStatus" onchange="app.applyFilters()">
+        <option value="">All Statuses</option>
+        <option value="compliant">Compliant</option>
+        <option value="noncompliant">Non-Compliant</option>
+        <option value="notchecked">Not Checked</option>
+        <option value="notapplicable">Not Applicable</option>
+        <option value="approaching">Approaching Out of Date (3-6 months)</option>
+        <option value="outofdate">Out of Date (6+ months)</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Checked On (from)</label>
+      <input type="date" id="filterDateFrom" onchange="app.applyFilters()">
+    </div>
+    <div class="filter-group">
+      <label>Checked On (to)</label>
+      <input type="date" id="filterDateTo" onchange="app.applyFilters()">
+    </div>
+    <div class="filter-group" style="flex: 2; min-width: 200px;">
+      <label>Search</label>
+      <input type="text" id="filterSearch" placeholder="Rule ID, title, or finding..." oninput="app.applyFilters()">
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="app.clearFilters()">Clear</button>
+  </div>
+
+  <div id="findingsContainer">
+    <div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+        <polyline points="10 9 9 9 8 9"/>
+      </svg>
+      <h3>No STIG findings yet</h3>
+      <p>Import an SCAP XML file or add a manual STIG check to get started.</p>
+    </div>
+  </div>
+
+  <div id="clearAllContainer" style="text-align:center;margin-top:2rem;display:none;">
+    <button class="btn btn-danger btn-sm" onclick="app.confirmClearAll()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+      </svg>
+      Clear All Data
+    </button>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Import SCAP XML Results</h3>
+      <button class="modal-close" onclick="app.hideImportModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab active" onclick="app.switchImportTab(this, 'xml')">Upload XML</button>
+        <button class="tab" onclick="app.switchImportTab(this, 'manual')">Manual Info</button>
+      </div>
+      <div class="tab-content active" id="tab-xml">
+        <div class="form-group full-width">
+          <label>SCAP XML File <span class="required">*</span></label>
+          <input type="file" id="scapFile" accept=".xml" onchange="app.handleFileSelect(this)">
+          <div class="file-help">Select the .xml results file from your DISA SCAP scan.</div>
+        </div>
+        <div class="form-group full-width" id="xmlPreview" style="display:none;">
+          <label>Preview</label>
+          <pre id="xmlPreviewContent" style="background:var(--bg);padding:12px;border-radius:var(--radius);font-family:var(--font-mono);font-size:0.75rem;max-height:200px;overflow:auto;"></pre>
+        </div>
+      </div>
+      <div class="tab-content" id="tab-manual">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>System / Application <span class="required">*</span> <span style="font-weight:400;color:var(--fg-muted);font-size:0.75rem;">(auto-detected from XML)</span></label>
+            <input type="text" id="importSystem" placeholder="e.g., Windows 11, Chrome, Edge">
+          </div>
+          <div class="form-group">
+            <label>Checked By <span class="required">*</span></label>
+            <input type="text" id="importCheckedBy" placeholder="Your name">
+          </div>
+          <div class="form-group">
+            <label>Checked On <span style="font-weight:400;color:var(--fg-muted);font-size:0.75rem;">(auto-detected from XML)</span></label>
+            <input type="date" id="importCheckedOn">
+          </div>
+          <div class="form-group">
+            <label>Benchmark Title</label>
+            <input type="text" id="importBenchmark" placeholder="e.g., Windows 11 STIG">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.hideImportModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="app.importSCAP()">Import Findings</button>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Entry Modal -->
+<div class="modal-overlay" id="manualModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Add Manual STIG Check</h3>
+      <button class="modal-close" onclick="app.hideManualModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>System / Application <span class="required">*</span></label>
+          <input type="text" id="manualSystem" placeholder="e.g., Windows 11, Chrome">
+          <select id="manualSystemSelect" style="display:none;"></select>
+        </div>
+        <div class="form-group">
+          <label>Rule ID (V-#) <span class="required">*</span></label>
+          <input type="text" id="manualRuleId" placeholder="e.g., V-220697">
+        </div>
+        <div class="form-group">
+          <label>Status <span class="required">*</span></label>
+          <select id="manualStatus">
+            <option value="compliant">Compliant</option>
+            <option value="noncompliant">Non-Compliant</option>
+            <option value="notchecked">Not Checked</option>
+            <option value="notapplicable">Not Applicable</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Severity</label>
+          <select id="manualSeverity">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Checked By <span class="required">*</span></label>
+          <input type="text" id="manualCheckedBy" placeholder="Your name">
+        </div>
+        <div class="form-group">
+          <label>Checked On <span class="required">*</span></label>
+          <input type="date" id="manualCheckedOn">
+        </div>
+        <div class="form-group full-width">
+          <label>Rule Title <span class="required">*</span></label>
+          <input type="text" id="manualTitle" placeholder="Brief description of the STIG check">
+        </div>
+        <div class="form-group full-width">
+          <label>Finding Details / Evidence</label>
+          <textarea id="manualDetails" placeholder="Paste scan results, command output, or any evidence..."></textarea>
+        </div>
+        <div class="form-group full-width">
+          <label>Mitigation / Justification</label>
+          <textarea id="manualJustification" placeholder="If non-compliant, explain mitigating controls, risk acceptance, etc."></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.hideManualModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="app.saveManual()">Save STIG Check</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal" style="max-width: 900px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="detailTitle">Finding Details</h3>
+      <button class="modal-close" onclick="app.hideDetailModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="detailBody"></div>
+    <div class="modal-footer" id="detailFooter"></div>
+  </div>
+</div>
+
+<!-- Justification Modal -->
+<div class="modal-overlay" id="justificationModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Mitigation / Justification</h3>
+      <button class="modal-close" onclick="app.hideJustificationModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group full-width">
+        <label>Current Justification</label>
+        <div id="currentJustification" class="justification-box empty">No justification recorded.</div>
+      </div>
+      <div class="form-group full-width" style="margin-top:16px;">
+        <label>Edit Justification</label>
+        <textarea id="justificationInput" rows="6" placeholder="Describe mitigating controls, compensating measures, risk acceptance rationale, POA&amp;M details, etc."></textarea>
+      </div>
+      <div class="form-group full-width" style="margin-top:8px;">
+        <label>Attachments</label>
+        <input type="file" id="justificationFiles" multiple accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.zip">
+        <div class="file-help">Upload screenshots, scan results, POA&amp;M documents, or any supporting evidence.</div>
+        <div id="justificationAttachmentsPreview" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.hideJustificationModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="app.saveJustification()">Save Justification</button>
+    </div>
+  </div>
+</div>
+
+<!-- Login Modal -->
+<div class="modal-overlay" id="loginModal" style="z-index:300;">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Sign In</h3>
+    </div>
+    <div class="modal-body">
+      <div class="form-group full-width">
+        <label>Username</label>
+        <input type="text" id="loginUsername" placeholder="Enter username" onkeydown="if(event.key==='Enter')app.login()">
+      </div>
+      <div class="form-group full-width">
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="Enter password" onkeydown="if(event.key==='Enter')app.login()">
+      </div>
+      <div id="loginError" style="color:var(--noncompliant);font-size:0.875rem;margin-top:8px;display:none;"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.resetApp()">Reset App</button>
+      <button class="btn btn-primary" onclick="app.login()">Sign In</button>
+    </div>
+  </div>
+</div>
+
+<!-- User Management Modal -->
+<div class="modal-overlay" id="userModal" style="z-index:200;">
+  <div class="modal" style="max-width:700px;">
+    <div class="modal-header">
+      <h3 class="modal-title">User Management</h3>
+      <button class="modal-close" onclick="app.hideUserModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="userModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.hideUserModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Audit Log Modal -->
+<div class="modal-overlay" id="auditModal" style="z-index:200;">
+  <div class="modal" style="max-width:900px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Audit Log</h3>
+      <button class="modal-close" onclick="app.hideAuditModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="auditModalBody" style="padding:0;">
+      <div id="auditLogContent" style="max-height:60vh;overflow-y:auto;padding:20px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="app.exportAuditLog()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV
+      </button>
+      <button class="btn btn-secondary" onclick="app.hideAuditModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const DB_NAME = 'STIGTrackerDB';
+const DB_VERSION = 4;
+const STORE_NAME = 'findings';
+
+const STATUS_LABELS = {
+  compliant: 'Compliant',
+  noncompliant: 'Non-Compliant',
+  notchecked: 'Not Checked',
+  notapplicable: 'Not Applicable'
+};
+
+const STATUS_ICONS = {
+  compliant: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  noncompliant: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+  notchecked: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  notapplicable: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+};
+
+class STIGTracker {
+  constructor() {
+    this.db = null;
+    this.findings = [];
+    this.currentDetailId = null;
+    this.currentJustificationId = null;
+    this.parsedXmlDoc = null;
+    this.pendingAttachments = [];
+    this.currentUser = null;
+    this.init();
+  }
+
+  async init() {
+    try {
+      this.db = await this.openDB();
+      await this.loadFindings();
+      this.setDefaultDates();
+      await this.checkAuth();
+    } catch (e) {
+      console.error('DB init failed, using memory:', e);
+      this.findings = [];
+      this.currentUser = null;
+      try { this.showLoginModal(); } catch(e2) { console.error('showLoginModal failed:', e2); }
+      this.showStartupError('Initialization failed: ' + e.message);
+    }
+  }
+
+  showStartupError(msg) {
+    const div = document.getElementById('startupError');
+    const pre = document.getElementById('startupErrorText');
+    if (div && pre) {
+      div.style.display = 'block';
+      pre.textContent = msg + '\n\nTry clearing your browser data for this site and refreshing.';
+    }
+  }
+
+  openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => resolve(req.result);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          const store = db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+          store.createIndex('system', 'system', { unique: false });
+          store.createIndex('status', 'status', { unique: false });
+          store.createIndex('checkedOn', 'checkedOn', { unique: false });
+        }
+        if (!db.objectStoreNames.contains('users')) {
+          const uStore = db.createObjectStore('users', { keyPath: 'id', autoIncrement: true });
+          uStore.createIndex('username', 'username', { unique: true });
+        }
+        if (!db.objectStoreNames.contains('audit_log')) {
+          const aStore = db.createObjectStore('audit_log', { keyPath: 'id', autoIncrement: true });
+          aStore.createIndex('timestamp', 'timestamp', { unique: false });
+          aStore.createIndex('username', 'username', { unique: false });
+          aStore.createIndex('action', 'action', { unique: false });
+        }
+      };
+    });
+  }
+
+  async loadFindings() {
+    if (!this.db) return;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        this.findings = req.result.sort((a, b) => (b.checkedOn || '').localeCompare(a.checkedOn || ''));
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async saveFinding(finding) {
+    if (!this.db) {
+      finding.id = Date.now();
+      this.findings.unshift(finding);
+      this.render();
+      return finding.id;
+    }
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(finding);
+      req.onsuccess = () => {
+        finding.id = req.result;
+        this.loadFindings().then(() => { this.render(); resolve(req.result); });
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async deleteFinding(id) {
+    if (!this.db) {
+      this.findings = this.findings.filter(f => f.id !== id);
+      this.render();
+      return;
+    }
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(id);
+      req.onsuccess = () => {
+        this.loadFindings().then(() => { this.render(); resolve(); });
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  setDefaultDates() {
+    const today = new Date().toISOString().split('T')[0];
+    const importCheckedOn = document.getElementById('importCheckedOn');
+    if (importCheckedOn && !importCheckedOn.value) importCheckedOn.value = today;
+    const manualCheckedOn = document.getElementById('manualCheckedOn');
+    if (manualCheckedOn && !manualCheckedOn.value) manualCheckedOn.value = today;
+  }
+
+  render() {
+    try {
+      this.renderStats();
+      this.renderFilters();
+      this.renderFindings();
+    } catch (e) {
+      console.error('Render failed:', e);
+      this.showStartupError('Render error: ' + e.message);
+    }
+  }
+
+  getUserVisibleFindings() {
+    if (!this.currentUser) return [];
+    if (this.currentUser.role === 'admin') return this.findings;
+    const allowed = this.currentUser.allowedSystems || [];
+    if (allowed.length === 0) return this.findings;
+    return this.findings.filter(f => allowed.includes(f.system));
+  }
+
+  renderStats() {
+    const system = document.getElementById('filterSystem').value;
+    const userVisible = this.getUserVisibleFindings();
+    const visible = system ? userVisible.filter(f => f.system === system) : userVisible;
+
+    const stats = { compliant: 0, noncompliant: 0, notchecked: 0, notapplicable: 0, approaching: 0, outofdate: 0, total: visible.length };
+    visible.forEach(f => {
+      if (stats[f.status] !== undefined) stats[f.status]++;
+      if (this.isApproachingOutOfDate(f)) stats.approaching++;
+      if (this.isOutOfDate(f)) stats.outofdate++;
+    });
+
+    const currentStatus = document.getElementById('filterStatus').value;
+
+    document.getElementById('statsBar').innerHTML = `
+      <div class="stat-card clickable ${!currentStatus ? 'active' : ''}" onclick="app.filterByStatus('')">
+        <div class="stat-label">Total Checks</div>
+        <div class="stat-value" style="color:var(--fg)">${stats.total}</div>
+      </div>
+      <div class="stat-card compliant clickable ${currentStatus === 'compliant' ? 'active' : ''}" onclick="app.filterByStatus('compliant')">
+        <div class="stat-label">Compliant</div>
+        <div class="stat-value">${stats.compliant}</div>
+      </div>
+      <div class="stat-card noncompliant clickable ${currentStatus === 'noncompliant' ? 'active' : ''}" onclick="app.filterByStatus('noncompliant')">
+        <div class="stat-label">Non-Compliant</div>
+        <div class="stat-value">${stats.noncompliant}</div>
+      </div>
+      <div class="stat-card notchecked clickable ${currentStatus === 'notchecked' ? 'active' : ''}" onclick="app.filterByStatus('notchecked')">
+        <div class="stat-label">Not Checked</div>
+        <div class="stat-value">${stats.notchecked}</div>
+      </div>
+      <div class="stat-card notapplicable clickable ${currentStatus === 'notapplicable' ? 'active' : ''}" onclick="app.filterByStatus('notapplicable')">
+        <div class="stat-label">N/A</div>
+        <div class="stat-value">${stats.notapplicable}</div>
+      </div>
+      <div class="stat-card approaching clickable ${currentStatus === 'approaching' ? 'active' : ''}" onclick="app.filterByStatus('approaching')">
+        <div class="stat-label">Approaching</div>
+        <div class="stat-value">${stats.approaching}</div>
+      </div>
+      <div class="stat-card outofdate clickable ${currentStatus === 'outofdate' ? 'active' : ''}" onclick="app.filterByStatus('outofdate')">
+        <div class="stat-label">Out of Date</div>
+        <div class="stat-value">${stats.outofdate}</div>
+      </div>
+    `;
+  }
+
+  filterByStatus(status) {
+    document.getElementById('filterStatus').value = status;
+    this.render();
+  }
+
+  monthsSince(checkedOn) {
+    if (!checkedOn) return Infinity;
+    const checked = new Date(checkedOn);
+    const now = new Date();
+    return (now.getFullYear() - checked.getFullYear()) * 12 + (now.getMonth() - checked.getMonth());
+  }
+
+  isApproachingOutOfDate(f) {
+    const months = this.monthsSince(f.checkedOn);
+    return months >= 3 && months < 6;
+  }
+
+  isOutOfDate(f) {
+    return this.monthsSince(f.checkedOn) >= 6;
+  }
+
+  getAgeClass(f) {
+    const months = this.monthsSince(f.checkedOn);
+    if (months >= 6) return 'age-danger';
+    if (months >= 3) return 'age-warning';
+    return '';
+  }
+
+  renderFilters() {
+    let systems = [...new Set(this.findings.map(f => f.system).filter(Boolean))].sort();
+    if (this.currentUser && this.currentUser.role !== 'admin') {
+      const allowed = this.currentUser.allowedSystems || [];
+      if (allowed.length > 0) {
+        systems = systems.filter(s => allowed.includes(s));
+      }
+    }
+    const select = document.getElementById('filterSystem');
+    const current = select.value;
+    select.innerHTML = '<option value="">All Systems</option>' +
+      systems.map(s => `<option value="${this.escapeHtml(s)}">${this.escapeHtml(s)}</option>`).join('');
+    if (systems.includes(current)) select.value = current;
+  }
+
+  getFilteredFindings() {
+    const system = document.getElementById('filterSystem').value;
+    const status = document.getElementById('filterStatus').value;
+    const dateFrom = document.getElementById('filterDateFrom').value;
+    const dateTo = document.getElementById('filterDateTo').value;
+    const search = document.getElementById('filterSearch').value.toLowerCase().trim();
+
+    return this.findings.filter(f => {
+      // Permission filter
+      if (this.currentUser && this.currentUser.role !== 'admin') {
+        const allowed = this.currentUser.allowedSystems || [];
+        if (allowed.length > 0 && !allowed.includes(f.system)) return false;
+      }
+      if (system && f.system !== system) return false;
+      if (status === 'approaching') {
+        if (!this.isApproachingOutOfDate(f)) return false;
+      } else if (status === 'outofdate') {
+        if (!this.isOutOfDate(f)) return false;
+      } else if (status && f.status !== status) {
+        return false;
+      }
+      if (dateFrom && f.checkedOn && f.checkedOn < dateFrom) return false;
+      if (dateTo && f.checkedOn && f.checkedOn > dateTo) return false;
+      if (search) {
+        const hay = `${f.ruleId || ''} ${f.title || ''} ${f.system || ''} ${f.details || ''}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+  }
+
+  renderFindings() {
+    const filtered = this.getFilteredFindings();
+    const container = document.getElementById('findingsContainer');
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <h3>No matching findings</h3>
+          <p>Try adjusting your filters or add new STIG checks.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = '<div class="findings-grid">' + filtered.map(f => `
+      <div class="finding-card ${this.getAgeClass(f)}" onclick="app.showDetail(${f.id})">
+        <div class="finding-header">
+          <span class="finding-id">${this.escapeHtml(f.ruleId || 'N/A')}</span>
+          <span class="status-badge ${f.status}">${STATUS_LABELS[f.status] || f.status}</span>
+        </div>
+        <div class="finding-title">${this.escapeHtml(f.title || 'Untitled Finding')}</div>
+        <div class="finding-meta">
+          <span><svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>${this.escapeHtml(f.system || 'Unknown')}</span>
+          <span><svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>${this.formatDate(f.checkedOn)}</span>
+          <span><svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${this.escapeHtml(f.checkedBy || 'Unknown')}</span>
+        </div>
+      </div>
+    `).join('') + '</div>';
+  }
+
+  applyFilters() { this.render(); }
+
+  clearFilters() {
+    document.getElementById('filterSystem').value = '';
+    document.getElementById('filterStatus').value = '';
+    document.getElementById('filterDateFrom').value = '';
+    document.getElementById('filterDateTo').value = '';
+    document.getElementById('filterSearch').value = '';
+    this.render();
+  }
+
+  // ---- Modal management ----
+
+  showImportModal() { document.getElementById('importModal').classList.add('active'); this.setDefaultDates(); }
+  hideImportModal() { document.getElementById('importModal').classList.remove('active'); this.parsedXmlDoc = null; }
+
+  showManualModal() {
+    const textInput = document.getElementById('manualSystem');
+    const selectInput = document.getElementById('manualSystemSelect');
+
+    if (this.currentUser && this.currentUser.role !== 'admin') {
+      const allowed = this.currentUser.allowedSystems || [];
+      if (allowed.length > 0) {
+        selectInput.innerHTML = allowed.map(s => `<option value="${this.escapeHtml(s)}">${this.escapeHtml(s)}</option>`).join('');
+        textInput.style.display = 'none';
+        selectInput.style.display = 'block';
+      } else {
+        textInput.style.display = 'block';
+        selectInput.style.display = 'none';
+      }
+    } else {
+      textInput.style.display = 'block';
+      selectInput.style.display = 'none';
+    }
+
+    document.getElementById('manualModal').classList.add('active');
+    this.setDefaultDates();
+  }
+  hideManualModal() { document.getElementById('manualModal').classList.remove('active'); this.clearManualForm(); }
+
+  hideDetailModal() { document.getElementById('detailModal').classList.remove('active'); this.currentDetailId = null; }
+
+  showJustificationModal() { document.getElementById('justificationModal').classList.add('active'); }
+  hideJustificationModal() {
+    document.getElementById('justificationModal').classList.remove('active');
+    this.currentJustificationId = null;
+    this.pendingAttachments = [];
+  }
+
+  switchImportTab(btn, tab) {
+    document.querySelectorAll('#importModal .tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('#importModal .tab-content').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + tab).classList.add('active');
+  }
+
+  // Robust element finder that works across browsers regardless of namespace prefix
+  _findEl(doc, localName) {
+    // Try qualified name first (works in most browsers for XML docs)
+    const byQN = doc.getElementsByTagName('cdf:' + localName);
+    if (byQN.length > 0) return byQN[0];
+    const byQN2 = doc.getElementsByTagName('xccdf:' + localName);
+    if (byQN2.length > 0) return byQN2[0];
+    // Fallback: iterate all elements and match localName
+    const all = doc.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].localName === localName || all[i].tagName === localName) return all[i];
+    }
+    return null;
+  }
+
+  extractScanDate(doc) {
+    // 1. Try TestResult start-time / end-time (XCCDF 1.2)
+    const testResult = this._findEl(doc, 'TestResult');
+    if (testResult) {
+      const start = testResult.getAttribute('start-time') || testResult.getAttribute('starttime');
+      const end = testResult.getAttribute('end-time') || testResult.getAttribute('endtime');
+      if (start) return this.normalizeDate(start);
+      if (end) return this.normalizeDate(end);
+    }
+
+    // 2. Try rule-result timestamp attributes
+    const ruleResults = doc.querySelectorAll('rule-result, RuleResult, rule_result');
+    for (const rr of ruleResults) {
+      const ts = rr.getAttribute('time') || rr.getAttribute('timestamp');
+      if (ts) return this.normalizeDate(ts);
+    }
+
+    // 3. Try SCC CheckResult timestamp
+    const checkResults = doc.querySelectorAll('CheckResult, check-result, check_result');
+    for (const cr of checkResults) {
+      const ts = cr.getAttribute('timestamp') || cr.getAttribute('time');
+      if (ts) return this.normalizeDate(ts);
+    }
+
+    // 4. Try comment/header with timestamp
+    let comment = doc.firstChild;
+    if (comment && comment.nodeType === 7) comment = comment.nextSibling;
+    if (comment && comment.nodeType === 8) {
+      const tsMatch = comment.nodeValue.match(/(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})/);
+      if (tsMatch) return this.normalizeDate(tsMatch[1]);
+    }
+
+    return null;
+  }
+
+  normalizeDate(raw) {
+    // Handles ISO 8601, space-separated, and various offsets
+    try {
+      const cleaned = String(raw).trim().replace(' ', 'T');
+      const d = new Date(cleaned);
+      if (isNaN(d.getTime())) return null;
+      return d.toISOString().split('T')[0];
+    } catch {
+      return null;
+    }
+  }
+
+  autoExtractMetadata(doc) {
+    let benchmarkTitle = '';
+    let systemName = '';
+    let scanDate = this.extractScanDate(doc);
+
+    // 1. Extract benchmark title from <title> under Benchmark
+    const benchmarkEl = this._findEl(doc, 'Benchmark');
+    if (benchmarkEl) {
+      const titleEl = benchmarkEl.getElementsByTagName('*');
+      for (let i = 0; i < titleEl.length; i++) {
+        if (titleEl[i].localName === 'title' || titleEl[i].tagName === 'cdf:title' || titleEl[i].tagName === 'xccdf:title') {
+          benchmarkTitle = titleEl[i].textContent.trim();
+          break;
+        }
+      }
+      // Also try the title attribute on Benchmark itself
+      if (!benchmarkTitle) {
+        const bmTitle = benchmarkEl.getAttribute('title');
+        if (bmTitle) benchmarkTitle = bmTitle;
+      }
+      // Derive system name from title: "Microsoft Edge STIG ..." → "Microsoft Edge"
+      if (benchmarkTitle) {
+        const stigMatch = benchmarkTitle.match(/^(.+?)\s+STIG/i);
+        if (stigMatch) systemName = stigMatch[1].trim();
+      }
+      // Try benchmark id attribute: xccdf_mil.disa.stig_benchmark_MS_Edge_STIG
+      if (!systemName) {
+        const id = benchmarkEl.getAttribute('id') || '';
+        const bmMatch = id.match(/benchmark_(.+?)(?:_STIG)?$/i);
+        if (bmMatch) {
+          systemName = bmMatch[1]
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, c => c.toUpperCase())
+            .replace(/\bMs\b/gi, 'Microsoft')
+            .replace(/\bIe\b/gi, 'Internet Explorer')
+            .trim();
+        }
+      }
+    }
+
+    // 2. Try CPE platform identifier: cpe:/a:microsoft:edge
+    if (!systemName) {
+      const platform = this._findEl(doc, 'platform');
+      if (platform) {
+        const cpe = platform.getAttribute('idref') || '';
+        const cpeMatch = cpe.match(/cpe:[^:]*:[^:]*:([^:]+(?::[^:]+)*)/);
+        if (cpeMatch) {
+          systemName = cpeMatch[1]
+            .split(':')
+            .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ')
+            .trim();
+        }
+      }
+    }
+
+    // 3. Try rear-matter title line
+    if (!systemName) {
+      const rearMatter = this._findEl(doc, 'rear-matter');
+      if (rearMatter) {
+        const rmText = rearMatter.textContent;
+        const rmMatch = rmText.match(/title:--:(.+?)(?:\r?\n|$)/);
+        if (rmMatch) {
+          const raw = rmMatch[1].trim();
+          const stigMatch2 = raw.match(/^(.+?)\s+Security Technical/i);
+          if (stigMatch2) systemName = stigMatch2[1].trim();
+        }
+      }
+    }
+
+    // 4. Try comment/header StreamName
+    if (!systemName) {
+      // XML declaration is firstChild (PI, nodeType 7), comment is next
+      let comment = doc.firstChild;
+      if (comment && comment.nodeType === 7) comment = comment.nextSibling; // skip XML declaration
+      if (comment && comment.nodeType === 8) { // Comment node
+        const streamMatch = comment.nodeValue.match(/StreamName:([^,]+)/);
+        if (streamMatch) {
+          systemName = streamMatch[1]
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, c => c.toUpperCase())
+            .replace(/\bMs\b/gi, 'Microsoft')
+            .trim();
+        }
+      }
+    }
+
+    // Fill the form fields
+    if (benchmarkTitle) {
+      document.getElementById('importBenchmark').value = benchmarkTitle;
+    }
+    if (systemName) {
+      document.getElementById('importSystem').value = systemName;
+      this.toast(`Detected system: ${systemName}`, 'success');
+    }
+    if (scanDate) {
+      document.getElementById('importCheckedOn').value = scanDate;
+      const dt = new Date(scanDate);
+      this.toast(`Detected scan date: ${dt.toLocaleDateString()}`, 'success');
+    }
+  }
+
+  // ---- XML Parsing ----
+
+  handleFileSelect(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parser = new DOMParser();
+        this.parsedXmlDoc = parser.parseFromString(e.target.result, 'application/xml');
+        const preview = e.target.result.substring(0, 2000);
+        document.getElementById('xmlPreviewContent').textContent = preview + (e.target.result.length > 2000 ? '\n...' : '');
+        document.getElementById('xmlPreview').style.display = 'block';
+        this.toast('XML loaded successfully', 'success');
+
+        // Try to auto-extract benchmark title and system name
+        this.autoExtractMetadata(this.parsedXmlDoc);
+      } catch (err) {
+        this.toast('Failed to parse XML: ' + err.message, 'error');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  findExistingByRuleId(ruleId) {
+    return this.findings.filter(f => f.ruleId === ruleId);
+  }
+
+  async importSCAP() {
+    if (!this.parsedXmlDoc) {
+      this.toast('Please select an XML file first', 'error');
+      return;
+    }
+    let system = document.getElementById('importSystem').value.trim();
+    const checkedBy = document.getElementById('importCheckedBy').value.trim();
+    const checkedOn = document.getElementById('importCheckedOn').value;
+    const benchmarkTitle = document.getElementById('importBenchmark').value.trim();
+
+    // If system is still empty, try one last extraction from the parsed doc
+    if (!system && this.parsedXmlDoc) {
+      this.autoExtractMetadata(this.parsedXmlDoc);
+      system = document.getElementById('importSystem').value.trim();
+    }
+
+    if (!checkedBy) {
+      this.toast('Please fill in Checked By', 'error');
+      return;
+    }
+
+    // If checkedOn is still empty, fall back to today
+    if (!checkedOn) {
+      checkedOn = new Date().toISOString().split('T')[0];
+    }
+
+    if (!system) {
+      this.toast('Could not auto-detect system from XML. Please enter System / Application.', 'error');
+      return;
+    }
+
+    const results = this.parseSCAPResults(this.parsedXmlDoc, system, checkedBy, checkedOn, benchmarkTitle);
+
+    // Upsert: update existing findings with same ruleId, tracking history
+    let count = 0;
+    let updatedCount = 0;
+    for (const r of results) {
+      const existing = this.findings.find(f => f.ruleId === r.ruleId);
+      if (existing) {
+        // Snapshot current state into history
+        if (!existing.history) existing.history = [];
+        existing.history.unshift({
+          status: existing.status,
+          checkedOn: existing.checkedOn,
+          checkedBy: existing.checkedBy,
+          importedAt: existing.importedAt,
+          details: existing.details,
+          justification: existing.justification
+        });
+        // Update with new data
+        existing.system = r.system;
+        existing.status = r.status;
+        existing.severity = r.severity;
+        existing.checkedBy = r.checkedBy;
+        existing.checkedOn = r.checkedOn;
+        existing.benchmark = r.benchmark;
+        existing.details = r.details;
+        existing.source = r.source;
+        existing.importedAt = r.importedAt;
+        // Keep manual title if present, otherwise use new
+        if (!existing.title || existing.source === 'scap') existing.title = r.title;
+        await this.saveFinding(existing);
+        updatedCount++;
+      } else {
+        await this.saveFinding(r);
+        count++;
+      }
+    }
+    this.hideImportModal();
+    const msg = [];
+    if (count > 0) msg.push(`${count} new`);
+    if (updatedCount > 0) msg.push(`${updatedCount} updated`);
+    this.toast(`Imported: ${msg.join(', ')}`, 'success');
+    await this.logAudit('import_scap', `${system} — ${msg.join(', ')}`);
+  }
+
+  parseSCAPResults(doc, system, checkedBy, checkedOn, benchmarkTitle) {
+    const findings = [];
+    const results = doc.querySelectorAll('rule-result, RuleResult, rule_result, testresult rule-result');
+
+    results.forEach(rr => {
+      const idref = rr.getAttribute('idref') || rr.getAttribute('id');
+      const result = (rr.querySelector('result') || rr).textContent.trim().toLowerCase();
+      let status = 'notchecked';
+      if (result.includes('pass') || result.includes('true')) status = 'compliant';
+      else if (result.includes('fail') || result.includes('false')) status = 'noncompliant';
+      else if (result.includes('notapplicable') || result.includes('not_applicable') || result.includes('not applicable')) status = 'notapplicable';
+      else if (result.includes('notchecked') || result.includes('not_checked') || result.includes('not checked')) status = 'notchecked';
+
+      const severity = rr.getAttribute('severity') || rr.getAttribute('weight') || 'medium';
+      const checkContent = rr.querySelector('check-content-ref, check-content')?.getAttribute('name') || '';
+
+      // Try to find the rule definition for title
+      let title = '';
+      if (idref) {
+        const ruleDef = doc.querySelector(`rule[id="${idref}"], Rule[id="${idref}"]`);
+        if (ruleDef) {
+          const titleEl = ruleDef.querySelector('title');
+          if (titleEl) title = titleEl.textContent.trim();
+        }
+      }
+      if (!title) title = checkContent;
+
+      const message = rr.querySelector('message')?.textContent || '';
+      const instance = rr.querySelector('instance')?.textContent || '';
+
+      findings.push({
+        ruleId: idref || 'unknown',
+        title: title || 'Untitled Rule',
+        system,
+        status,
+        severity: this.normalizeSeverity(severity),
+        checkedBy,
+        checkedOn,
+        benchmark: benchmarkTitle || '',
+        details: [message, instance].filter(Boolean).join('\n'),
+        justification: '',
+        source: 'scap',
+        importedAt: new Date().toISOString()
+      });
+    });
+
+    // Fallback: try SCC/SCAP Compliance Checker format
+    if (findings.length === 0) {
+      const checkResults = doc.querySelectorAll('CheckResult, check-result, check_result');
+      checkResults.forEach(cr => {
+        const idref = cr.getAttribute('id') || cr.getAttribute('rule-id');
+        const result = (cr.getAttribute('result') || cr.textContent).trim().toLowerCase();
+        let status = 'notchecked';
+        if (result.includes('pass')) status = 'compliant';
+        else if (result.includes('fail')) status = 'noncompliant';
+        else if (result.includes('notapplicable') || result.includes('not_applicable')) status = 'notapplicable';
+
+        findings.push({
+          ruleId: idref || 'unknown',
+          title: cr.getAttribute('name') || cr.getAttribute('title') || 'Untitled Rule',
+          system,
+          status,
+          severity: this.normalizeSeverity(cr.getAttribute('severity') || 'medium'),
+          checkedBy,
+          checkedOn,
+          benchmark: benchmarkTitle || '',
+          details: cr.textContent.trim(),
+          justification: '',
+          source: 'scap',
+          importedAt: new Date().toISOString()
+        });
+      });
+    }
+
+    // Another fallback: oval_results / SCAP 1.2 direct
+    if (findings.length === 0) {
+      const ovalDefs = doc.querySelectorAll('oval_results > results > result > definitions > definition');
+      ovalDefs.forEach(def => {
+        const result = (def.getAttribute('result') || '').toLowerCase();
+        const defId = def.getAttribute('definition_id') || def.getAttribute('id');
+        let status = 'notchecked';
+        if (result === 'true') status = 'compliant';
+        else if (result === 'false') status = 'noncompliant';
+        else if (result === 'not evaluated') status = 'notchecked';
+
+        // Try to map to a rule via oval test
+        const criteria = def.querySelector('criteria');
+        const title = criteria?.getAttribute('comment') || defId;
+
+        findings.push({
+          ruleId: defId || 'unknown',
+          title: title || 'Untitled Rule',
+          system,
+          status,
+          severity: 'medium',
+          checkedBy,
+          checkedOn,
+          benchmark: benchmarkTitle || '',
+          details: `OVAL result: ${result}`,
+          justification: '',
+          source: 'scap',
+          importedAt: new Date().toISOString()
+        });
+      });
+    }
+
+    return findings;
+  }
+
+  normalizeSeverity(sev) {
+    const s = String(sev).toLowerCase().trim();
+    if (s.includes('critical') || s.includes('cat i') || s === 'high' && s.includes('crit')) return 'critical';
+    if (s.includes('high') || s.includes('cat i')) return 'high';
+    if (s.includes('medium') || s.includes('cat ii')) return 'medium';
+    if (s.includes('low') || s.includes('cat iii')) return 'low';
+    return 'medium';
+  }
+
+  // ---- Manual Entry ----
+
+  clearManualForm() {
+    document.getElementById('manualSystem').value = '';
+    document.getElementById('manualRuleId').value = '';
+    document.getElementById('manualStatus').value = 'compliant';
+    document.getElementById('manualSeverity').value = 'medium';
+    document.getElementById('manualCheckedBy').value = '';
+    document.getElementById('manualTitle').value = '';
+    document.getElementById('manualDetails').value = '';
+    document.getElementById('manualJustification').value = '';
+  }
+
+  async saveManual() {
+    const textInput = document.getElementById('manualSystem');
+    const selectInput = document.getElementById('manualSystemSelect');
+    const systemValue = selectInput.style.display !== 'none' ? selectInput.value : textInput.value.trim();
+
+    const finding = {
+      system: systemValue,
+      ruleId: document.getElementById('manualRuleId').value.trim(),
+      status: document.getElementById('manualStatus').value,
+      severity: document.getElementById('manualSeverity').value,
+      checkedBy: document.getElementById('manualCheckedBy').value.trim(),
+      checkedOn: document.getElementById('manualCheckedOn').value,
+      title: document.getElementById('manualTitle').value.trim(),
+      details: document.getElementById('manualDetails').value.trim(),
+      justification: document.getElementById('manualJustification').value.trim(),
+      source: 'manual',
+      importedAt: new Date().toISOString()
+    };
+
+    if (!finding.system || !finding.ruleId || !finding.checkedBy || !finding.checkedOn || !finding.title) {
+      this.toast('Please fill in all required fields', 'error');
+      return;
+    }
+
+    const existing = this.findings.find(f => f.ruleId === finding.ruleId);
+    if (existing) {
+      if (!existing.history) existing.history = [];
+      existing.history.unshift({
+        status: existing.status,
+        checkedOn: existing.checkedOn,
+        checkedBy: existing.checkedBy,
+        importedAt: existing.importedAt,
+        details: existing.details,
+        justification: existing.justification
+      });
+      existing.system = finding.system;
+      existing.status = finding.status;
+      existing.severity = finding.severity;
+      existing.checkedBy = finding.checkedBy;
+      existing.checkedOn = finding.checkedOn;
+      existing.title = finding.title;
+      existing.details = finding.details;
+      existing.justification = finding.justification;
+      existing.source = 'manual';
+      existing.importedAt = finding.importedAt;
+      await this.saveFinding(existing);
+      this.hideManualModal();
+      this.toast('STIG check updated (previous status recorded)', 'success');
+      await this.logAudit('create_manual', `Updated ${finding.ruleId} on ${finding.system}`);
+    } else {
+      await this.saveFinding(finding);
+      this.hideManualModal();
+      this.toast('STIG check saved', 'success');
+      await this.logAudit('create_manual', `Created ${finding.ruleId} on ${finding.system}`);
+    }
+  }
+
+  // ---- Detail View ----
+
+  showDetail(id) {
+    const f = this.findings.find(x => x.id === id);
+    if (!f) return;
+    this.currentDetailId = id;
+
+    document.getElementById('detailTitle').textContent = f.ruleId || 'Finding Details';
+
+    const canJustify = f.status !== 'compliant' && f.status !== 'notapplicable';
+    const justificationBtn = canJustify
+      ? `<button class="btn btn-primary" onclick="app.openJustification(${f.id})">${STATUS_ICONS[f.status] || ''} Edit Justification</button>`
+      : '';
+    const deleteBtn = this.isAdmin()
+      ? `<button class="btn btn-danger" onclick="app.confirmDelete(${f.id})">Delete</button>`
+      : '';
+
+    document.getElementById('detailFooter').innerHTML = justificationBtn + deleteBtn;
+
+    document.getElementById('detailBody').innerHTML = `
+      <div class="detail-section">
+        <h4>Status</h4>
+        <div class="detail-row">
+          <span class="detail-label">Result</span>
+          <span class="detail-value"><span class="status-badge ${f.status}">${STATUS_LABELS[f.status] || f.status}</span></span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Severity</span>
+          <span class="detail-value">${this.capitalize(f.severity)}</span>
+        </div>
+      </div>
+
+      <div class="detail-section">
+        <h4>Rule</h4>
+        <div class="detail-row">
+          <span class="detail-label">Rule ID</span>
+          <span class="detail-value" style="font-family:var(--font-mono)">${this.escapeHtml(f.ruleId || 'N/A')}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Title</span>
+          <span class="detail-value">${this.escapeHtml(f.title || 'N/A')}</span>
+        </div>
+        ${f.benchmark ? `<div class="detail-row"><span class="detail-label">Benchmark</span><span class="detail-value">${this.escapeHtml(f.benchmark)}</span></div>` : ''}
+      </div>
+
+      <div class="detail-section">
+        <h4>Check Metadata</h4>
+        <div class="detail-row">
+          <span class="detail-label">System / App</span>
+          <span class="detail-value">${this.escapeHtml(f.system || 'N/A')}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Checked By</span>
+          <span class="detail-value">${this.escapeHtml(f.checkedBy || 'N/A')}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Checked On</span>
+          <span class="detail-value">${this.formatDate(f.checkedOn)}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Source</span>
+          <span class="detail-value">${f.source === 'scap' ? 'SCAP XML Import' : 'Manual Entry'}</span>
+        </div>
+        ${f.importedAt ? `<div class="detail-row"><span class="detail-label">Recorded</span><span class="detail-value">${new Date(f.importedAt).toLocaleString()}</span></div>` : ''}
+      </div>
+
+      <div class="detail-section">
+        <h4>Evidence / Details</h4>
+        <div class="detail-row" style="flex-direction:column;gap:8px;">
+          <span class="detail-label" style="min-width:auto">Finding Details</span>
+          <div class="detail-value" style="width:100%">
+            ${f.details ? `<pre>${this.escapeHtml(f.details)}</pre>` : '<span class="muted">No details recorded.</span>'}
+          </div>
+        </div>
+      </div>
+
+      ${f.history && f.history.length ? `
+      <div class="detail-section">
+        <h4>Previous Status</h4>
+        <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+          <thead>
+            <tr style="border-bottom:1px solid var(--border-subtle);">
+              <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Result</th>
+              <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Checked On</th>
+              <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Recorded</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${f.history.map(h => `
+            <tr style="border-bottom:1px solid var(--border-subtle);">
+              <td style="padding:8px;vertical-align:middle;"><span class="status-badge ${h.status}">${STATUS_LABELS[h.status] || h.status}</span></td>
+              <td style="padding:8px;vertical-align:middle;color:var(--fg-muted);">${this.formatDate(h.checkedOn) || 'N/A'}</td>
+              <td style="padding:8px;vertical-align:middle;color:var(--fg-muted);font-size:0.8rem;">${h.importedAt ? new Date(h.importedAt).toLocaleString() : 'N/A'}</td>
+            </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      ` : ''}
+
+      ${canJustify ? `
+      <div class="detail-section">
+        <h4>Mitigation / Justification</h4>
+        <div class="detail-row" style="flex-direction:column;gap:8px;">
+          <div class="detail-value" style="width:100%">
+            <div class="justification-box ${f.justification ? '' : 'empty'}">
+              ${f.justification ? this.escapeHtml(f.justification) : 'No justification recorded. Click Edit Justification to add mitigating controls, POA&M details, or risk acceptance rationale.'}
+            </div>
+          </div>
+        </div>
+        ${f.attachments && f.attachments.length ? `
+        <div style="margin-top:12px;">
+          <h5 style="margin:0 0 8px;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--fg-muted);font-weight:700;">Attachments (${f.attachments.length})</h5>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            ${f.attachments.map(a => {
+              const isImage = a.type && a.type.startsWith('image/');
+              if (isImage) {
+                return `<a href="${a.data}" target="_blank" title="${this.escapeHtml(a.name)}" style="display:block;width:100px;height:100px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg);">
+                  <img src="${a.data}" alt="${this.escapeHtml(a.name)}" style="width:100%;height:100%;object-fit:cover;">
+                </a>`;
+              }
+              return `<a href="${a.data}" download="${this.escapeHtml(a.name)}" title="Download ${this.escapeHtml(a.name)}" style="display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--bg);border:1px solid var(--border-subtle);border-radius:var(--radius);font-size:0.875rem;color:var(--accent);text-decoration:none;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                ${this.escapeHtml(a.name)}
+              </a>`;
+            }).join('')}
+          </div>
+        </div>
+        ` : ''}
+      </div>
+      ` : ''}
+    `;
+
+    document.getElementById('detailModal').classList.add('active');
+  }
+
+  // ---- Justification ----
+
+  openJustification(id) {
+    const f = this.findings.find(x => x.id === id);
+    if (!f) return;
+    this.currentJustificationId = id;
+    this.pendingAttachments = [];
+    document.getElementById('currentJustification').textContent = f.justification || 'No justification recorded.';
+    document.getElementById('currentJustification').className = 'justification-box' + (f.justification ? '' : ' empty');
+    document.getElementById('justificationInput').value = f.justification || '';
+    document.getElementById('justificationFiles').value = '';
+    this.renderAttachmentPreview();
+
+    // Set up file input listener (remove old one first to avoid duplicates)
+    const fileInput = document.getElementById('justificationFiles');
+    const newFileInput = fileInput.cloneNode(true);
+    fileInput.parentNode.replaceChild(newFileInput, fileInput);
+    newFileInput.addEventListener('change', (e) => this.handleJustificationFiles(e));
+
+    this.showJustificationModal();
+  }
+
+  async handleJustificationFiles(e) {
+    const files = Array.from(e.target.files);
+    for (const file of files) {
+      try {
+        const data = await this.readFileAsDataURL(file);
+        this.pendingAttachments.push({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          data: data,
+          addedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        this.toast(`Failed to read ${file.name}: ${err.message}`, 'error');
+      }
+    }
+    this.renderAttachmentPreview();
+    e.target.value = ''; // allow re-selecting same files
+  }
+
+  readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  removePendingAttachment(index) {
+    this.pendingAttachments.splice(index, 1);
+    this.renderAttachmentPreview();
+  }
+
+  renderAttachmentPreview() {
+    const container = document.getElementById('justificationAttachmentsPreview');
+    const f = this.findings.find(x => x.id === this.currentJustificationId);
+    const existing = (f && f.attachments) ? f.attachments : [];
+    const all = [...existing.map(a => ({ ...a, isExisting: true })), ...this.pendingAttachments.map(a => ({ ...a, isExisting: false }))];
+
+    if (all.length === 0) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = all.map((a, i) => {
+      const isImage = a.type && a.type.startsWith('image/');
+      const sizeStr = a.size ? this.formatFileSize(a.size) : '';
+      const icon = isImage
+        ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`
+        : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+      const label = a.isExisting ? 'Saved' : 'Pending';
+      const labelClass = a.isExisting ? 'color:var(--compliant);' : 'color:var(--notchecked);';
+      return `
+        <div style="display:flex;align-items:center;gap:8px;padding:8px;background:var(--bg);border:1px solid var(--border-subtle);border-radius:var(--radius);">
+          ${icon}
+          <span style="flex:1;font-size:0.875rem;word-break:break-all;">${this.escapeHtml(a.name)}${sizeStr ? ` <span style="color:var(--fg-muted);font-size:0.75rem;">(${sizeStr})</span>` : ''}</span>
+          <span style="font-size:0.75rem;font-weight:600;${labelClass}">${label}</span>
+          <button type="button" onclick="app.removeAttachment(${i}, ${a.isExisting})" style="background:none;border:none;color:var(--danger);cursor:pointer;padding:2px;display:flex;align-items:center;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  formatFileSize(bytes) {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+  }
+
+  removeAttachment(index, isExisting) {
+    if (!isExisting) {
+      // It's a pending attachment — find its actual index in pendingAttachments
+      const f = this.findings.find(x => x.id === this.currentJustificationId);
+      const existingCount = (f && f.attachments) ? f.attachments.length : 0;
+      const pendingIndex = index - existingCount;
+      this.pendingAttachments.splice(pendingIndex, 1);
+    } else {
+      // It's an existing attachment — remove from finding
+      const f = this.findings.find(x => x.id === this.currentJustificationId);
+      if (f && f.attachments) {
+        f.attachments.splice(index, 1);
+        this.saveFinding(f);
+      }
+    }
+    this.renderAttachmentPreview();
+  }
+
+  async saveJustification() {
+    if (!this.currentJustificationId) return;
+    const text = document.getElementById('justificationInput').value.trim();
+    const f = this.findings.find(x => x.id === this.currentJustificationId);
+    if (f) {
+      f.justification = text;
+      if (!f.attachments) f.attachments = [];
+      f.attachments.push(...this.pendingAttachments);
+      await this.saveFinding(f);
+    }
+    this.hideJustificationModal();
+    // Refresh detail view if open
+    if (this.currentDetailId === this.currentJustificationId) {
+      this.showDetail(this.currentDetailId);
+    }
+    this.toast('Justification saved', 'success');
+    if (f) {
+      const hasAttachments = this.pendingAttachments.length > 0;
+      await this.logAudit('update_justification', `${f.ruleId} on ${f.system}${hasAttachments ? ' (with attachments)' : ''}`);
+    }
+  }
+
+  // ---- Delete / Clear All ----
+
+  async confirmDelete(id) {
+    if (!confirm('Delete this finding? This cannot be undone.')) return;
+    const f = this.findings.find(x => x.id === id);
+    const ruleId = f ? f.ruleId : 'unknown';
+    await this.deleteFinding(id);
+    this.hideDetailModal();
+    this.toast('Finding deleted', 'success');
+    await this.logAudit('delete_finding', `Deleted ${ruleId}`);
+  }
+
+  confirmClearAll() {
+    if (!confirm('Delete ALL findings? This will permanently wipe every STIG check and cannot be undone.')) return;
+    this.clearAllData();
+  }
+
+  async clearAllData() {
+    if (!this.db) {
+      this.findings = [];
+      this.render();
+      this.toast('All data cleared (memory mode)', 'success');
+      return;
+    }
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.clear();
+      req.onsuccess = () => {
+        this.findings = [];
+        this.render();
+        this.toast('All data cleared', 'success');
+        this.logAudit('clear_all', `Wiped all STIG data`);
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // ---- Audit Log ----
+
+  async logAudit(action, details = '') {
+    if (!this.db || !this.currentUser) return;
+    const entry = {
+      timestamp: new Date().toISOString(),
+      username: this.currentUser.username,
+      role: this.currentUser.role,
+      action,
+      details: details.slice(0, 500)
+    };
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('audit_log', 'readwrite');
+      const store = tx.objectStore('audit_log');
+      const req = store.put(entry);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async getAuditLog(limit = 200) {
+    if (!this.db) return [];
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('audit_log', 'readonly');
+      const store = tx.objectStore('audit_log');
+      const idx = store.index('timestamp');
+      const req = idx.openCursor(null, 'prev');
+      const results = [];
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor && results.length < limit) {
+          results.push(cursor.value);
+          cursor.continue();
+        } else {
+          resolve(results);
+        }
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  showAuditModal() {
+    if (!this.isAdmin()) return;
+    this.renderAuditLog();
+    document.getElementById('auditModal').classList.add('active');
+  }
+
+  hideAuditModal() {
+    document.getElementById('auditModal').classList.remove('active');
+  }
+
+  async renderAuditLog() {
+    const entries = await this.getAuditLog(200);
+    const container = document.getElementById('auditLogContent');
+
+    if (entries.length === 0) {
+      container.innerHTML = `<div class="empty-state" style="padding:40px 20px;">
+        <p style="color:var(--fg-muted);">No audit entries yet. Activity will be logged here.</p>
+      </div>`;
+      return;
+    }
+
+    const ACTION_ICONS = {
+      login: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--compliant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>',
+      logout: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--fg-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+      import_scap: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      create_manual: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+      delete_finding: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--noncompliant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+      clear_all: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--noncompliant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+      update_justification: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--notchecked)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+      create_user: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--compliant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+      delete_user: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--noncompliant)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>',
+      default: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--fg-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+    };
+
+    const ACTION_LABELS = {
+      login: 'Login',
+      logout: 'Logout',
+      import_scap: 'SCAP Import',
+      create_manual: 'Manual Entry',
+      delete_finding: 'Delete Finding',
+      clear_all: 'Clear All Data',
+      update_justification: 'Justification Update',
+      create_user: 'User Created',
+      delete_user: 'User Deleted'
+    };
+
+    const ACTION_COLORS = {
+      login: 'var(--compliant)',
+      logout: 'var(--fg-muted)',
+      import_scap: 'var(--accent)',
+      create_manual: 'var(--accent)',
+      delete_finding: 'var(--noncompliant)',
+      clear_all: 'var(--noncompliant)',
+      update_justification: 'var(--notchecked)',
+      create_user: 'var(--compliant)',
+      delete_user: 'var(--noncompliant)'
+    };
+
+    container.innerHTML = `
+      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border-subtle);position:sticky;top:0;background:var(--surface);z-index:1;">
+            <th style="text-align:left;padding:8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;width:1px;"></th>
+            <th style="text-align:left;padding:8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Time</th>
+            <th style="text-align:left;padding:8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">User</th>
+            <th style="text-align:left;padding:8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Action</th>
+            <th style="text-align:left;padding:8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${entries.map(e => {
+            const icon = ACTION_ICONS[e.action] || ACTION_ICONS.default;
+            const label = ACTION_LABELS[e.action] || e.action;
+            const color = ACTION_COLORS[e.action] || 'var(--fg-muted)';
+            const dt = new Date(e.timestamp);
+            return `
+              <tr style="border-bottom:1px solid var(--border-subtle);">
+                <td style="padding:8px;vertical-align:top;">${icon}</td>
+                <td style="padding:8px;vertical-align:top;white-space:nowrap;color:var(--fg-muted);font-size:0.8125rem;">${dt.toLocaleDateString()} ${dt.toLocaleTimeString()}</td>
+                <td style="padding:8px;vertical-align:top;font-weight:600;">${this.escapeHtml(e.username)}</td>
+                <td style="padding:8px;vertical-align:top;"><span style="font-weight:600;color:${color};font-size:0.8125rem;">${label}</span></td>
+                <td style="padding:8px;vertical-align:top;color:var(--fg-muted);font-size:0.8125rem;">${this.escapeHtml(e.details)}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  async exportAuditLog() {
+    const entries = await this.getAuditLog(500);
+    if (entries.length === 0) {
+      this.toast('No audit entries to export.', 'error');
+      return;
+    }
+    const headers = ['Timestamp', 'User', 'Role', 'Action', 'Details'];
+    const rows = entries.map(e => [
+      new Date(e.timestamp).toISOString(),
+      e.username,
+      e.role,
+      e.action,
+      `"${(e.details || '').replace(/"/g, '""')}"`
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().split('T')[0];
+    a.href = url;
+    a.download = `stig-audit-log-${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    this.toast(`Exported ${entries.length} audit entries`, 'success');
+  }
+
+  // ---- Auth ----
+
+  hashPassword(password) {
+    // Simple client-side hash. Not cryptographically secure for production,
+    // but sufficient for a local-only tool.
+    let hash = 0;
+    for (let i = 0; i < password.length; i++) {
+      const char = password.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash;
+    }
+    return String(hash);
+  }
+
+  async getUsers() {
+    if (!this.db) return [];
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('users', 'readonly');
+      const store = tx.objectStore('users');
+      const req = store.getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async saveUser(user) {
+    if (!this.db) return;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('users', 'readwrite');
+      const store = tx.objectStore('users');
+      const req = store.put(user);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async deleteUser(id) {
+    if (!this.db) return;
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('users', 'readwrite');
+      const store = tx.objectStore('users');
+      const req = store.delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async checkAuth() {
+    const session = localStorage.getItem('stig_session');
+    if (session) {
+      try {
+        const parsed = JSON.parse(session);
+        const users = await this.getUsers();
+        const user = users.find(u => u.id === parsed.id);
+        if (user) {
+          this.currentUser = user;
+          this.updateHeader();
+          this.render();
+          return;
+        }
+      } catch { /* fall through */ }
+    }
+    // No valid session — show login and ensure admin exists
+    await this.ensureAdminExists();
+    this.showLoginModal();
+  }
+
+  async ensureAdminExists() {
+    const users = await this.getUsers();
+    if (users.length === 0) {
+      await this.saveUser({
+        username: 'admin',
+        passwordHash: this.hashPassword('admin'),
+        role: 'admin',
+        allowedSystems: [],
+        createdAt: new Date().toISOString()
+      });
+    }
+  }
+
+  showLoginModal() {
+    const modal = document.getElementById('loginModal');
+    if (modal) modal.classList.add('active');
+    const u = document.getElementById('loginUsername');
+    const p = document.getElementById('loginPassword');
+    const e = document.getElementById('loginError');
+    if (u) u.value = '';
+    if (p) p.value = '';
+    if (e) e.style.display = 'none';
+    if (u) u.focus();
+  }
+
+  hideLoginModal() {
+    const modal = document.getElementById('loginModal');
+    if (modal) modal.classList.remove('active');
+  }
+
+  resetApp() {
+    if (!confirm('This will erase all data, users, and settings. Are you sure?')) return;
+    localStorage.clear();
+    indexedDB.deleteDatabase('STIGTrackerDB');
+    alert('App reset. The page will now reload.');
+    location.reload();
+  }
+
+  async login() {
+    const username = document.getElementById('loginUsername').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errorDiv = document.getElementById('loginError');
+
+    if (!username || !password) {
+      errorDiv.textContent = 'Please enter username and password.';
+      errorDiv.style.display = 'block';
+      return;
+    }
+
+    const users = await this.getUsers();
+    const user = users.find(u => u.username === username && u.passwordHash === this.hashPassword(password));
+
+    if (!user) {
+      errorDiv.textContent = 'Invalid username or password.';
+      errorDiv.style.display = 'block';
+      return;
+    }
+
+    this.currentUser = user;
+    localStorage.setItem('stig_session', JSON.stringify({ id: user.id, username: user.username, role: user.role }));
+    this.hideLoginModal();
+    this.updateHeader();
+    this.render();
+    this.toast(`Welcome, ${user.username}!`, 'success');
+    await this.logAudit('login', `Signed in from browser`);
+  }
+
+  async logout() {
+    const username = this.currentUser ? this.currentUser.username : 'unknown';
+    await this.logAudit('logout', `Signed out`);
+    this.currentUser = null;
+    localStorage.removeItem('stig_session');
+    this.updateHeader();
+    this.render();
+    this.showLoginModal();
+    this.toast('Logged out.', 'info');
+  }
+
+  updateHeader() {
+    const userInfo = document.getElementById('headerUserInfo');
+    const userName = document.getElementById('headerUserName');
+    const userBadge = document.getElementById('headerUserBadge');
+    const adminBtn = document.getElementById('adminBtn');
+    const auditBtn = document.getElementById('auditBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const importBtn = document.getElementById('importBtn');
+    const clearAllContainer = document.getElementById('clearAllContainer');
+
+    if (this.currentUser) {
+      if (userInfo) userInfo.style.display = 'flex';
+      if (userName) userName.textContent = this.currentUser.username;
+      if (userBadge) {
+        userBadge.textContent = this.currentUser.role;
+        userBadge.className = 'status-badge user-badge ' + this.currentUser.role;
+      }
+      if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+      if (this.currentUser.role === 'admin') {
+        if (adminBtn) adminBtn.style.display = 'inline-flex';
+        if (auditBtn) auditBtn.style.display = 'inline-flex';
+        if (importBtn) importBtn.style.display = 'inline-flex';
+        if (clearAllContainer) clearAllContainer.style.display = 'block';
+      } else {
+        if (adminBtn) adminBtn.style.display = 'none';
+        if (auditBtn) auditBtn.style.display = 'none';
+        if (importBtn) importBtn.style.display = 'none';
+        if (clearAllContainer) clearAllContainer.style.display = 'none';
+      }
+    } else {
+      if (userInfo) userInfo.style.display = 'none';
+      if (adminBtn) adminBtn.style.display = 'none';
+      if (auditBtn) auditBtn.style.display = 'none';
+      if (logoutBtn) logoutBtn.style.display = 'none';
+      if (importBtn) importBtn.style.display = 'none';
+      if (clearAllContainer) clearAllContainer.style.display = 'none';
+    }
+  }
+
+  canSeeSystem(system) {
+    if (!this.currentUser) return false;
+    if (this.currentUser.role === 'admin') return true;
+    if (!this.currentUser.allowedSystems || this.currentUser.allowedSystems.length === 0) return true;
+    return this.currentUser.allowedSystems.includes(system);
+  }
+
+  isAdmin() {
+    return this.currentUser && this.currentUser.role === 'admin';
+  }
+
+  // ---- User Management ----
+
+  showUserModal() {
+    if (!this.isAdmin()) return;
+    this.renderUserManagement();
+    document.getElementById('userModal').classList.add('active');
+  }
+
+  hideUserModal() {
+    document.getElementById('userModal').classList.remove('active');
+  }
+
+  async renderUserManagement() {
+    const users = await this.getUsers();
+    const systems = [...new Set(this.findings.map(f => f.system).filter(Boolean))].sort();
+    const container = document.getElementById('userModalBody');
+
+    container.innerHTML = `
+      <div style="margin-bottom:20px;">
+        <h4 style="margin:0 0 12px;font-size:0.875rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--fg-muted);">Add User</h4>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Username <span class="required">*</span></label>
+            <input type="text" id="newUsername" placeholder="Username">
+          </div>
+          <div class="form-group">
+            <label>Password <span class="required">*</span></label>
+            <input type="password" id="newPassword" placeholder="Password">
+          </div>
+          <div class="form-group">
+            <label>Role</label>
+            <select id="newRole">
+              <option value="user">User</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Allowed Systems <span style="font-weight:400;color:var(--fg-muted);font-size:0.75rem;">(leave empty for all)</span></label>
+            <select id="newAllowedSystems" multiple style="min-height:80px;">
+              ${systems.map(s => `<option value="${this.escapeHtml(s)}">${this.escapeHtml(s)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="app.createUser()" style="margin-top:8px;">Create User</button>
+      </div>
+
+      <h4 style="margin:0 0 12px;font-size:0.875rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--fg-muted);">Existing Users</h4>
+      <table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border-subtle);">
+            <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">User</th>
+            <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Role</th>
+            <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Systems</th>
+            <th style="text-align:left;padding:6px 8px;color:var(--fg-muted);font-weight:600;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${users.map(u => `
+            <tr style="border-bottom:1px solid var(--border-subtle);">
+              <td style="padding:8px;font-weight:600;">${this.escapeHtml(u.username)}</td>
+              <td style="padding:8px;"><span class="status-badge user-badge ${u.role}">${u.role}</span></td>
+              <td style="padding:8px;color:var(--fg-muted);">${u.allowedSystems && u.allowedSystems.length > 0 ? this.escapeHtml(u.allowedSystems.join(', ')) : '<span class="muted">All systems</span>'}</td>
+              <td style="padding:8px;">
+                ${u.id !== this.currentUser.id ? `<button class="btn btn-danger btn-sm" onclick="app.confirmDeleteUser(${u.id})">Delete</button>` : '<span class="muted" style="font-size:0.75rem;">You</span>'}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  async createUser() {
+    const username = document.getElementById('newUsername').value.trim();
+    const password = document.getElementById('newPassword').value;
+    const role = document.getElementById('newRole').value;
+    const select = document.getElementById('newAllowedSystems');
+    const allowedSystems = Array.from(select.selectedOptions).map(o => o.value);
+
+    if (!username || !password) {
+      this.toast('Username and password are required.', 'error');
+      return;
+    }
+
+    const users = await this.getUsers();
+    if (users.some(u => u.username === username)) {
+      this.toast('Username already exists.', 'error');
+      return;
+    }
+
+    await this.saveUser({
+      username,
+      passwordHash: this.hashPassword(password),
+      role,
+      allowedSystems,
+      createdAt: new Date().toISOString()
+    });
+
+    this.toast(`User ${username} created.`, 'success');
+    await this.logAudit('create_user', `Created ${username} (${role})${allowedSystems.length > 0 ? ' — systems: ' + allowedSystems.join(', ') : ''}`);
+    this.renderUserManagement();
+  }
+
+  async confirmDeleteUser(id) {
+    if (!confirm('Delete this user? They will no longer be able to sign in.')) return;
+    const users = await this.getUsers();
+    const user = users.find(u => u.id === id);
+    await this.deleteUser(id);
+    this.renderUserManagement();
+    this.toast('User deleted.', 'info');
+    await this.logAudit('delete_user', `Deleted ${user ? user.username : 'unknown'}${user ? ' (' + user.role + ')' : ''}`);
+  }
+
+  // ---- Export ----
+
+  exportAudit() {
+    if (this.findings.length === 0) {
+      this.toast('No data to export.', 'error');
+      return;
+    }
+    const payload = {
+      exportMetadata: {
+        exportedAt: new Date().toISOString(),
+        totalFindings: this.findings.length,
+        systems: [...new Set(this.findings.map(f => f.system).filter(Boolean))].sort(),
+        exporter: 'STIG Tracker'
+      },
+      findings: this.findings.map(f => ({
+        ruleId: f.ruleId,
+        title: f.title,
+        system: f.system,
+        status: f.status,
+        severity: f.severity,
+        checkedBy: f.checkedBy,
+        checkedOn: f.checkedOn,
+        benchmark: f.benchmark,
+        details: f.details,
+        justification: f.justification,
+        source: f.source,
+        importedAt: f.importedAt,
+        history: f.history || [],
+        attachments: (f.attachments || []).map(a => ({
+          name: a.name,
+          type: a.type,
+          size: a.size,
+          addedAt: a.addedAt
+          // Note: base64 data is omitted to keep file size reasonable;
+          // re-import the original XML for raw evidence if needed.
+        }))
+      }))
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().split('T')[0];
+    a.href = url;
+    a.download = `stig-audit-${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    this.toast(`Exported ${payload.findings.length} findings`, 'success');
+  }
+
+  // ---- Utilities ----
+
+  escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  formatDate(d) {
+    if (!d) return 'N/A';
+    try {
+      return new Date(d).toLocaleDateString();
+    } catch { return d; }
+  }
+
+  capitalize(s) {
+    if (!s) return 'N/A';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  toast(message, type) {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+  }
+}
+
+let app;
+try {
+  app = new STIGTracker();
+} catch (e) {
+  const div = document.getElementById('startupError');
+  const pre = document.getElementById('startupErrorText');
+  if (div && pre) {
+    div.style.display = 'block';
+    pre.textContent = 'Fatal error during startup:\n' + e.message + '\n' + e.stack;
+  }
+  console.error('Fatal startup error:', e);
+}
+
+// Close modals on Escape
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    app.hideImportModal();
+    app.hideManualModal();
+    app.hideDetailModal();
+    app.hideJustificationModal();
+    app.hideUserModal();
+    app.hideAuditModal();
+    // loginModal stays open — required login
+  }
+});
+
+// Close modals on overlay click
+['importModal','manualModal','detailModal','justificationModal','userModal','auditModal'].forEach(id => {
+  document.getElementById(id)?.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal-overlay')) {
+      if (id === 'importModal') app.hideImportModal();
+      if (id === 'manualModal') app.hideManualModal();
+      if (id === 'detailModal') app.hideDetailModal();
+      if (id === 'justificationModal') app.hideJustificationModal();
+      if (id === 'userModal') app.hideUserModal();
+      if (id === 'auditModal') app.hideAuditModal();
+    }
+  });
+});
+</script>
